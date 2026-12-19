@@ -1,0 +1,118 @@
+// Tests the DLL in our own XAML process, never in Explorer. Run it with tap.bat.
+// The same program plays three parts: XAML host and test (no arguments), resident, and injector.
+using System; using System.Diagnostics; using System.Runtime.InteropServices; using System.Threading;
+using Windows.UI.Xaml; using Windows.UI.Xaml.Controls; using Windows.UI.Xaml.Hosting; using Windows.UI.Xaml.Shapes;
+
+[ComImport, Guid("3cbcf1bf-2f76-4e9c-96ab-e84b37972554"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+interface INative { void AttachToWindow(IntPtr h); IntPtr WindowHandle { get; } }
+
+class Program {
+    const string App = "TaskbarChameleonTest";
+    struct Msg { public IntPtr h; public uint m; public IntPtr w, l; public uint t; public int x, y; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    struct WndClass { public uint style; public IntPtr proc; public int a, b; public IntPtr inst, icon, cursor, back; public string menu, name; }
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern ushort RegisterClassW(ref WndClass c);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowW(string c, string t);
+    [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string c, string n, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
+    [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f);
+    [DllImport("user32")] static extern IntPtr SetWindowLongPtrW(IntPtr h, int i, IntPtr v);
+    [DllImport("user32")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32")] static extern int GetMessageW(out Msg m, IntPtr h, uint a, uint b);
+    [DllImport("user32")] static extern bool TranslateMessage(ref Msg m);
+    [DllImport("user32")] static extern IntPtr DispatchMessageW(ref Msg m);
+    [DllImport("kernel32", CharSet = CharSet.Unicode)] static extern IntPtr GetModuleHandleW(string n);
+    [DllImport("kernel32", CharSet = CharSet.Ansi)] static extern IntPtr GetProcAddress(IntPtr m, string n);
+    [DllImport("Windows.UI.Xaml.dll", CharSet = CharSet.Unicode)]
+    static extern int InitializeXamlDiagnosticsEx(string end, int pid, string x, string dll, Guid clsid, string data);
+
+    static Rectangle[] parts = new Rectangle[4];
+    static volatile string seen = "";
+    static int failures;
+
+    static UIElement Bar(int k) {
+        parts[k] = new Rectangle { Name = "BackgroundFill" };
+        parts[k + 1] = new Rectangle { Name = "BackgroundStroke" };
+        var g = new Grid(); g.Children.Add(parts[k]); g.Children.Add(parts[k + 1]);
+        return new Border { Child = new UserControl { Content = g } };   // tap.bat builds the DLL to look for UserControl
+    }
+    static void Expect(string step, string want) {
+        for (int i = 0; i < 100 && seen != want; i++) Thread.Sleep(30);
+        Thread.Sleep(200);
+        bool ok = seen == want; if (!ok) failures++;
+        Console.WriteLine("{0,-42} {1}  {2}", step, seen, ok ? "OK" : "FAILED");
+    }
+    static Process Resident(bool hide) {
+        var p = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "resident") { UseShellExecute = false });
+        while (FindWindowW(App, null) == IntPtr.Zero) Thread.Sleep(20);
+        Hide(hide);
+        return p;
+    }
+    static void Hide(bool on) {
+        PostMessageW(FindWindowW(App, null), 0x8000, (IntPtr)(on ? 1 : 0), IntPtr.Zero);
+        Thread.Sleep(50);
+        EventWaitHandle wake;
+        if (EventWaitHandle.TryOpenExisting("Local\\" + App + ".Wake", out wake)) wake.Set();
+    }
+    static void Inject(string dll) {
+        var p = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName,
+            "inject " + Process.GetCurrentProcess().Id + " \"" + dll + "\"") { UseShellExecute = false });
+        p.WaitForExit();
+        if (p.ExitCode != 0) { failures++; Console.WriteLine("injection failed: {0:x8}", p.ExitCode); }
+    }
+    static void Test(string dll) {
+        const string shown = "1 1 1 1", hidden = "0 0 0 0";
+        Expect("before", shown);
+        var r = Resident(false);
+        Inject(dll);              Expect("loaded while the style is 'untouched'", shown);
+        Hide(true);               Expect("to transparent", hidden);
+        Hide(false);              Expect("back to untouched", shown);
+        for (int i = 0; i < 21; i++) Hide(i % 2 == 0);
+        Expect("21 quick changes", hidden);
+        r.Kill();                 Expect("resident killed", shown);
+        r = Resident(true);       Expect("new resident, same DLL", hidden);
+        Inject(dll);              Expect("second injection is ignored", hidden);
+        Hide(false);              Expect("the first DLL still obeys", shown);
+        r.Kill();
+        Console.WriteLine("failures={0}", failures);
+        Environment.Exit(failures);
+    }
+    static void Pump(bool resident, IntPtr w) {
+        Msg m;
+        while (GetMessageW(out m, IntPtr.Zero, 0, 0) > 0) {
+            if (resident && m.m == 0x8000) SetWindowLongPtrW(w, -21, m.w);
+            TranslateMessage(ref m); DispatchMessageW(ref m);
+        }
+    }
+    [STAThread] static int Main(string[] a) {
+        if (a[0] == "inject") {
+            int hr = 0;
+            for (int i = 1; i <= 16; i++) {
+                hr = InitializeXamlDiagnosticsEx("VisualDiagConnection" + i, int.Parse(a[1]), null, a[2],
+                    new Guid("674793C2-EADE-413A-9202-52A8CBB4F109"), null);
+                if (hr != unchecked((int)0x80070490)) break;
+            }
+            return hr;
+        }
+        if (a[0] == "resident") {
+            var c = new WndClass { name = App, proc = GetProcAddress(GetModuleHandleW("user32.dll"), "DefWindowProcW") };
+            RegisterClassW(ref c);
+            Pump(true, CreateWindowExW(0, App, App, 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
+            return 0;
+        }
+        var manager = WindowsXamlManager.InitializeForCurrentThread();
+        var source = new DesktopWindowXamlSource();
+        IntPtr top = CreateWindowExW(0x08000080, "Static", "", 0x90000000, -30000, -30000, 400, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        var native = (INative)(object)source;
+        native.AttachToWindow(top);
+        SetWindowPos(native.WindowHandle, IntPtr.Zero, 0, 0, 400, 100, 0x40);
+        var both = new StackPanel(); both.Children.Add(Bar(0)); both.Children.Add(Bar(2));   // two monitors
+        source.Content = both;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
+        timer.Tick += (o, e) => seen = parts[0].Opacity + " " + parts[1].Opacity + " " + parts[2].Opacity + " " + parts[3].Opacity;
+        timer.Start();
+        new Thread(() => Test(a[0])) { IsBackground = true }.Start();
+        Pump(false, IntPtr.Zero);
+        GC.KeepAlive(manager);
+        return 1;
+    }
+}
