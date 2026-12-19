@@ -39,7 +39,7 @@ static HANDLE g_log;
 
 static void Log(const char* fmt, ...) {
     if (!g_log) return;
-    char buf[256];
+    char buf[1100];                       // wvsprintf writes up to 1024
     int n = wsprintfA(buf, "%lu  ", GetTickCount());
     va_list ap; va_start(ap, fmt);
     n += wvsprintfA(buf + n, fmt, ap);
