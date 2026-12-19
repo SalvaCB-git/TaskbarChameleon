@@ -27,7 +27,8 @@ if not "%~1"=="package" exit /b 0
 if exist dist rmdir /s /q dist
 mkdir dist
 for %%F in (LICENSE README.md README.es.md) do copy /y %%F bin >nul || exit /b 1
-tar -a -c -f dist\TaskbarChameleon-%VER%-portable.zip -C bin TaskbarChameleon.exe TaskbarChameleon.Settings.exe ^
+rem Windows' own tar: the one from Git or MSYS2 ignores the .zip and writes a tar file.
+"%SystemRoot%\System32\tar.exe" -a -c -f dist\TaskbarChameleon-%VER%-portable.zip -C bin TaskbarChameleon.exe TaskbarChameleon.Settings.exe ^
  TaskbarChameleon.Tap-%VER%.dll LICENSE README.md README.es.md || exit /b 1
 for %%D in ("%ProgramFiles(x86)%" "%LOCALAPPDATA%\Programs") do if exist "%%~D\Inno Setup 6\ISCC.exe" set "ISCC=%%~D\Inno Setup 6\ISCC.exe"
 if not defined ISCC echo Inno Setup 6 was not found: the installer was not built.& exit /b 1
