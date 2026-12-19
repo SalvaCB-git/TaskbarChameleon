@@ -1,0 +1,22 @@
+#pragma code_page(65001)
+#define FILE_NAME "TaskbarChameleon.exe"
+#define FILE_TYPE VFT_APP
+#include "version.rc"
+
+IDI_APP ICON "app.ico"
+1 RT_MANIFEST "app.manifest"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+STRINGTABLE
+BEGIN
+    IDS_MENU_SETTINGS "&Settings..."
+    IDS_MENU_PAUSE    "&Pause"
+    IDS_MENU_EXIT     "E&xit and restore"
+END
+LANGUAGE LANG_SPANISH, SUBLANG_SPANISH_MODERN
+STRINGTABLE
+BEGIN
+    IDS_MENU_SETTINGS "&Ajustes..."
+    IDS_MENU_PAUSE    "&Pausar"
+    IDS_MENU_EXIT     "&Salir y restaurar"
+END

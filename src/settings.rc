@@ -1,0 +1,72 @@
+#pragma code_page(65001)
+#define FILE_NAME "TaskbarChameleon.Settings.exe"
+#define FILE_TYPE VFT_APP
+#include "version.rc"
+#include <commctrl.h>
+
+IDI_APP ICON "app.ico"
+1 RT_MANIFEST "settings.manifest"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+#define T_GENERAL   "General"
+#define T_AUTOSTART "Start with &Windows"
+#define T_TRAY      "Show the icon in the &notification area"
+#define T_BROADCAST "Adapt the icons of &other apps too"
+#define T_PAUSED    "&Pause: leave the taskbar as Windows paints it"
+#define T_STYLE     "Taskbar &style"
+#define T_COLOR     "&Color..."
+#define T_OPACITY   "Opaci&ty"
+#define T_RISK      "Transparent and tinted styles load a small DLL into Windows Explorer, because Windows offers no other way to remove the taskbar background.\n\nIt is loaded once each time Explorer starts, and that moment has a small risk: Explorer could close and reopen by itself. \x22Leave as it is\x22 never loads it.\n\nIf you hide the icon, open TaskbarChameleon again to return here."
+#define T_ICONS     "Icon color"
+#define T_BLACKAT   "Turn &black when the background is brighter than"
+#define T_WHITEAT   "Turn w&hite when it is darker than"
+#define T_DELAY     "Wait before changing (less is &faster)"
+#define T_RULES     "&Rules for the active app"
+#define T_EXE       "Pro&gram"
+#define T_RULE      "&Icons"
+#define T_ADD       "&Add or change"
+#define T_REMOVE    "Re&move"
+#define T_FOOTER    "Changes apply at once.   Version " VERSION
+#define T_CLOSE     "C&lose"
+#include "settings.dlg"
+STRINGTABLE
+BEGIN
+    IDS_STYLE   "Transparent"
+    IDS_STYLE+1 "Color tint"
+    IDS_STYLE+2 "Leave as it is"
+    IDS_RULE    "Always white"
+    IDS_RULE+1  "Always black"
+    IDS_RULE+2  "Do not change"
+END
+
+LANGUAGE LANG_SPANISH, SUBLANG_SPANISH_MODERN
+#define T_GENERAL   "General"
+#define T_AUTOSTART "Arrancar con &Windows"
+#define T_TRAY      "Mostrar el icono en el área de &notificación"
+#define T_BROADCAST "Adaptar también los iconos de &otras aplicaciones"
+#define T_PAUSED    "&Pausar: dejar la barra como la pinta Windows"
+#define T_STYLE     "Es&tilo de la barra de tareas"
+#define T_COLOR     "&Color..."
+#define T_OPACITY   "Opaci&dad"
+#define T_RISK      "Los estilos transparente y con tinte cargan una pequeña DLL en el Explorador: Windows no ofrece otra forma de quitar el fondo de la barra.\n\nSe carga una vez cada vez que arranca el Explorador, y ese momento tiene un pequeño riesgo: podría cerrarse y volver a abrirse solo. «Sin tocar» no la carga nunca.\n\nSi ocultas el icono, abre otra vez TaskbarChameleon para volver aquí."
+#define T_ICONS     "Color de los iconos"
+#define T_BLACKAT   "Pasar a negro si el fondo es &más claro que"
+#define T_WHITEAT   "Pasar a &blanco si es más oscuro que"
+#define T_DELAY     "E&spera antes de cambiar (menos es más rápido)"
+#define T_RULES     "&Reglas según la aplicación activa"
+#define T_EXE       "Pro&grama"
+#define T_RULE      "&Iconos"
+#define T_ADD       "&Añadir o cambiar"
+#define T_REMOVE    "&Quitar"
+#define T_FOOTER    "Los cambios se aplican al momento.   Versión " VERSION
+#define T_CLOSE     "C&errar"
+#include "settings.dlg"
+STRINGTABLE
+BEGIN
+    IDS_STYLE   "Transparente"
+    IDS_STYLE+1 "Tinte de color"
+    IDS_STYLE+2 "Sin tocar"
+    IDS_RULE    "Siempre blancos"
+    IDS_RULE+1  "Siempre negros"
+    IDS_RULE+2  "No cambiar"
+END

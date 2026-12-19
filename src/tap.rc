@@ -1,0 +1,3 @@
+#define FILE_NAME "TaskbarChameleon.Tap.dll"
+#define FILE_TYPE VFT_DLL
+#include "version.rc"
