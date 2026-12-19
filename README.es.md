@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="160" alt="TaskbarChameleon"></p>
+
 # TaskbarChameleon
 
 *[Read in English](README.md)*
@@ -10,11 +12,11 @@ en la pantalla y, con la barra oculta, no hace absolutamente nada.
 
 | Barra | Memoria privada | CPU, de un solo núcleo |
 |---|---|---|
-| Oculta | 0,77 MB | 0,0003 % |
-| A la vista | 0,77 MB | 0,011 % |
-| A la vista, con el ratón en movimiento constante | 0,77 MB | 0,035 % |
+| Oculta | 0,81 MB | 0,0003 % |
+| A la vista | 0,81 MB | 0,011 % |
+| A la vista, con el ratón en movimiento constante | 0,81 MB | 0,035 % |
 
-<sub>Conjunto de trabajo privado (1,1 MB de memoria comprometida) y ciclos de CPU durante un minuto, en Windows 11 25H2 con dos monitores.</sub>
+<sub>Conjunto de trabajo privado (1,2 MB de memoria comprometida) y ciclos de CPU durante un minuto, en Windows 11 25H2 con dos monitores.</sub>
 
 ## Requisitos
 
@@ -43,7 +45,7 @@ momento.
 | Ajuste | Qué hace |
 |---|---|
 | Arrancar con Windows | Se abre al iniciar sesión |
-| Mostrar el icono | El del área de notificación, con *Ajustes*, *Pausar* y *Salir y restaurar* |
+| Mostrar el icono | El del área de notificación, negro o blanco como los demás, con *Ajustes*, *Pausar* y *Salir y restaurar* |
 | Adaptar también los iconos de otras aplicaciones | Avisa del cambio a todas las aplicaciones, para que las que siguen el tema de Windows (OneDrive, por ejemplo) adapten el suyo |
 | Pausar | Devuelve a Windows su barra y su tema originales hasta que lo quites |
 | Estilo de la barra | Transparente, un tinte de color con la opacidad que elijas, o sin tocar |

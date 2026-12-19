@@ -4,6 +4,8 @@
 #include "version.rc"
 
 IDI_APP ICON "app.ico"
+IDI_TRAY ICON "tray-white.ico"
+IDI_TRAY+1 ICON "tray-black.ico"
 1 RT_MANIFEST "app.manifest"
 
 LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US

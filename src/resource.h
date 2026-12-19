@@ -1,5 +1,6 @@
 #pragma once
 #define IDI_APP        1
+#define IDI_TRAY       2                  // + 1 over a light taskbar: the black one
 #define IDD_SETTINGS   100
 
 #define IDC_AUTOSTART  201

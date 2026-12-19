@@ -249,6 +249,28 @@ static int SampleLuma() {
     return luma;
 }
 
+// ---------------------------------------------------------------- Notification icon
+static void TrayIcon(DWORD op) {          // NIM_MODIFY gives it the colour of the theme and the size of the taskbar's DPI
+    static bool there;
+    if (op != NIM_ADD && !there) return;
+    there = op != NIM_DELETE;
+    const int size = GetSystemMetricsForDpi(SM_CXSMICON, g_barCount ? GetDpiForWindow(g_bars[0].hwnd) : 96);
+    const HICON icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_TRAY + (g_theme ? 1 : 0)),
+                                                     IMAGE_ICON, size, size, 0));
+    NOTIFYICONDATAW nid = {};
+    nid.cbSize = sizeof nid; nid.hWnd = g_wnd; nid.uID = 1;
+    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
+    nid.uCallbackMessage = WM_TRAYICON; nid.hIcon = icon;
+    lstrcpyW(nid.szTip, APP);
+    // shell32 takes a third of our memory and is needed for an instant: do not keep it.
+    const HMODULE shell = LoadLibraryExW(L"shell32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    using Fn = BOOL(WINAPI*)(DWORD, PNOTIFYICONDATAW);
+    if (const Fn fn = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(shell, "Shell_NotifyIconW")))) fn(op, &nid);
+    FreeLibrary(shell);
+    DestroyIcon(icon);                    // the taskbar keeps its own copy
+    Log("icon op=%lu size=%d %s", op, size, g_theme ? "black" : "white");
+}
+
 // ---------------------------------------------------------------- Icon colour
 static void ApplyTheme(DWORD light) {
     g_theme = light;
@@ -258,6 +280,7 @@ static void ApplyTheme(DWORD light) {
     DWORD_PTR ignored;
     for (int i = 0; i < g_barCount; i++)
         SendMessageTimeoutW(g_bars[i].hwnd, WM_SETTINGCHANGE, 0, what, SMTO_ABORTIFHUNG, 200, &ignored);
+    TrayIcon(NIM_MODIFY);
     ApplyStyle();                         // Explorer may reset the accent when the theme changes
     if (g_set.broadcast || (g_told && light == g_original)) {
         SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, what, SMTO_ABORTIFHUNG, 100, &ignored);
@@ -351,25 +374,7 @@ static void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD ev, HWND hwnd, LONG obj, LO
     } else if (hwnd == g_fg) Schedule();
 }
 
-// ---------------------------------------------------------------- Notification icon
-static void TrayIcon(DWORD op) {
-    static HICON icon;
-    if (!icon) {
-        if (op == NIM_DELETE) return;
-        const int size = GetSystemMetricsForDpi(SM_CXSMICON, g_barCount ? GetDpiForWindow(g_bars[0].hwnd) : 96);
-        icon = static_cast<HICON>(LoadImageW(GetModuleHandleW(nullptr), MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, size, size, 0));
-    }
-    NOTIFYICONDATAW nid = {};
-    nid.cbSize = sizeof nid; nid.hWnd = g_wnd; nid.uID = 1;
-    nid.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
-    nid.uCallbackMessage = WM_TRAYICON; nid.hIcon = icon;
-    lstrcpyW(nid.szTip, APP);
-    // shell32 takes a third of our memory and is needed for an instant: do not keep it.
-    const HMODULE shell = LoadLibraryExW(L"shell32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
-    using Fn = BOOL(WINAPI*)(DWORD, PNOTIFYICONDATAW);
-    if (const Fn fn = reinterpret_cast<Fn>(reinterpret_cast<void*>(GetProcAddress(shell, "Shell_NotifyIconW")))) fn(op, &nid);
-    FreeLibrary(shell);
-}
+// ---------------------------------------------------------------- Menu of the notification icon
 static void TrayMenu() {
     HMENU m = CreatePopupMenu();
     for (UINT id : {IDS_MENU_SETTINGS, IDS_MENU_PAUSE, IDS_MENU_EXIT}) {
@@ -424,7 +429,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         KillTimer(h, wp);
         if (wp == TM_SETTLE) { g_firstEvent = 0; Evaluate(false); }
         else if (wp == TM_CONFIRM) Evaluate(true);
-        else if (wp == TM_RESCAN) { AttachBars(); Schedule(); }
+        else if (wp == TM_RESCAN) { AttachBars(); TrayIcon(NIM_MODIFY); Schedule(); }
         return 0;
     case WM_SETTINGCHANGE:
         if (lp && !lstrcmpW(reinterpret_cast<const wchar_t*>(lp), L"ImmersiveColorSet")) {
@@ -432,6 +437,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (now != g_theme) {         // the user changed it: that is the new original value
                 g_theme = g_original = now;
                 RegWrite(kAppKey, kOrigVal, now);
+                TrayIcon(NIM_MODIFY);
             }
             ApplyStyle();
             Schedule();

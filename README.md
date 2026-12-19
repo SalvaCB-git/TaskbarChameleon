@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.png" width="160" alt="TaskbarChameleon"></p>
+
 # TaskbarChameleon
 
 *[Leer en español](README.es.md)*
@@ -10,11 +12,11 @@ the screen, and with the taskbar hidden it does nothing at all.
 
 | Taskbar | Private memory | CPU, of a single core |
 |---|---|---|
-| Hidden | 0.77 MB | 0.0003 % |
-| In view | 0.77 MB | 0.011 % |
-| In view, moving the mouse nonstop | 0.77 MB | 0.035 % |
+| Hidden | 0.81 MB | 0.0003 % |
+| In view | 0.81 MB | 0.011 % |
+| In view, moving the mouse nonstop | 0.81 MB | 0.035 % |
 
-<sub>Private working set (1.1 MB of committed memory) and CPU cycles over one minute, on Windows 11 25H2 with two monitors.</sub>
+<sub>Private working set (1.2 MB of committed memory) and CPU cycles over one minute, on Windows 11 25H2 with two monitors.</sub>
 
 ## Requirements
 
@@ -42,7 +44,7 @@ Click the icon in the notification area. If you have hidden it, open TaskbarCham
 | Setting | What it does |
 |---|---|
 | Start with Windows | Opens with your session |
-| Show the icon | The notification area icon, with *Settings*, *Pause* and *Exit and restore* |
+| Show the icon | The notification area icon, black or white like the others, with *Settings*, *Pause* and *Exit and restore* |
 | Adapt the icons of other apps too | Tells every app about the change, so that those that follow the Windows theme (OneDrive, for example) adapt theirs |
 | Pause | Gives Windows its original taskbar and theme until you resume |
 | Taskbar style | Transparent, a color tint with the opacity you choose, or leave it as it is |
