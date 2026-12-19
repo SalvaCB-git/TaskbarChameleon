@@ -28,12 +28,29 @@ class Program {
     static Rectangle[] parts = new Rectangle[4];
     static volatile string seen = "";
     static int failures;
+    static StackPanel both;
+    static DesktopWindowXamlSource[] sources = new DesktopWindowXamlSource[2];
 
     static UIElement Bar(int k) {
         parts[k] = new Rectangle { Name = "BackgroundFill" };
         parts[k + 1] = new Rectangle { Name = "BackgroundStroke" };
         var g = new Grid(); g.Children.Add(parts[k]); g.Children.Add(parts[k + 1]);
         return new Border { Child = new UserControl { Content = g } };   // tap.bat builds the DLL to look for UserControl
+    }
+    static void Register(string name) {
+        var c = new WndClass { name = name, proc = GetProcAddress(GetModuleHandleW("user32.dll"), "DefWindowProcW") };
+        RegisterClassW(ref c);
+    }
+    static void Show(int i, UIElement content) {                         // one window per monitor, as Explorer does
+        IntPtr top = CreateWindowExW(0x08000080, App + "Bar", "", 0x90000000, -30000, -30000, 400, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
+        sources[i] = new DesktopWindowXamlSource();
+        var native = (INative)(object)sources[i];
+        native.AttachToWindow(top);
+        SetWindowPos(native.WindowHandle, IntPtr.Zero, 0, 0, 400, 100, 0x40);
+        sources[i].Content = content;
+    }
+    static void OnUi(Windows.UI.Core.DispatchedHandler work) {
+        var ignored = both.Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.Normal, work);
     }
     static void Expect(string step, string want) {
         for (int i = 0; i < 100 && seen != want; i++) Thread.Sleep(30);
@@ -70,6 +87,12 @@ class Program {
         Expect("21 quick changes", hidden);
         r.Kill();                 Expect("resident killed", shown);
         r = Resident(true);       Expect("new resident, same DLL", hidden);
+        OnUi(() => both.Children[1] = Bar(2));
+                                  Expect("taskbar replaced later", hidden);
+        for (int i = 0; i < 200; i++) { OnUi(() => both.Children[1] = Bar(2)); if (i % 10 == 0) Hide(i % 20 != 0); }
+        Hide(true);               Expect("200 replacements while it changes", hidden);
+        OnUi(() => Show(1, Bar(2)));
+                                  Expect("taskbar of a monitor connected later", hidden);
         Inject(dll);              Expect("second injection is ignored", hidden);
         Hide(false);              Expect("the first DLL still obeys", shown);
         r.Kill();
@@ -94,19 +117,14 @@ class Program {
             return hr;
         }
         if (a[0] == "resident") {
-            var c = new WndClass { name = App, proc = GetProcAddress(GetModuleHandleW("user32.dll"), "DefWindowProcW") };
-            RegisterClassW(ref c);
+            Register(App);
             Pump(true, CreateWindowExW(0, App, App, 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero));
             return 0;
         }
         var manager = WindowsXamlManager.InitializeForCurrentThread();
-        var source = new DesktopWindowXamlSource();
-        IntPtr top = CreateWindowExW(0x08000080, "Static", "", 0x90000000, -30000, -30000, 400, 100, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
-        var native = (INative)(object)source;
-        native.AttachToWindow(top);
-        SetWindowPos(native.WindowHandle, IntPtr.Zero, 0, 0, 400, 100, 0x40);
-        var both = new StackPanel(); both.Children.Add(Bar(0)); both.Children.Add(Bar(2));   // two monitors
-        source.Content = both;
+        both = new StackPanel(); both.Children.Add(Bar(0)); both.Children.Add(Bar(2));   // two monitors
+        Register(App + "Bar");
+        Show(0, both);
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(20) };
         timer.Tick += (o, e) => seen = parts[0].Opacity + " " + parts[1].Opacity + " " + parts[2].Opacity + " " + parts[3].Opacity;
         timer.Start();

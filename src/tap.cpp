@@ -8,8 +8,9 @@
 #include <oleauto.h>
 #include <xamlom.h>
 
-#ifndef BAR_TYPE                          // test/host.cs cannot create the real type
+#ifndef BAR_TYPE                          // test/tap.cs cannot create the real ones
 #define BAR_TYPE L"Taskbar.TaskbarBackground"
+#define BAR_WINDOW L"Shell_TrayWnd"
 #endif
 
 #ifdef TAP_LOG                            // build with -DTAP_LOG: writes %TEMP%\TaskbarChameleon.Tap.log
@@ -27,15 +28,9 @@ static void Log(const wchar_t* fmt, ...) {
 
 static bool Same(BSTR a, const wchar_t* b) { return a && !lstrcmpW(a, b); }
 
-struct Handles {                          // small set of elements
-    InstanceHandle items[32] = {};
-    bool Has(InstanceHandle h) const {
-        for (InstanceHandle i : items) if (h && i == h) return true;
-        return false;
-    }
-    void Replace(InstanceHandle from, InstanceHandle to) {   // (0, h) adds; (h, 0) removes
-        for (InstanceHandle& i : items) if (i == from) { i = to; return; }
-    }
+struct Part {                             // rectangle to hide
+    InstanceHandle handle;
+    InstanceHandle above;                 // closest ancestor not seen yet; 0 once we know that it belongs to a taskbar
 };
 
 class Tap final : public IObjectWithSite, public IVisualTreeServiceCallback2 {
@@ -45,7 +40,13 @@ class Tap final : public IObjectWithSite, public IVisualTreeServiceCallback2 {
     // Everything below is used only on the taskbar's UI thread: touching XAML from another one kills Explorer.
     DWORD barThread = 0;
     HWND volatile msgWnd = nullptr;       // message window that brings us back to that thread
-    Handles parents, targets;             // TaskbarBackground and its containers / rectangles to hide
+    InstanceHandle inside[32] = {};       // TaskbarBackground and its containers
+    Part parts[32] = {};
+
+    bool IsInside(InstanceHandle h) const {
+        for (InstanceHandle i : inside) if (h && i == h) return true;
+        return false;
+    }
 
     void Apply(InstanceHandle h) {
         unsigned prop = 0;
@@ -63,7 +64,7 @@ class Tap final : public IObjectWithSite, public IVisualTreeServiceCallback2 {
     static LRESULT CALLBACK OnMessage(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
         if (msg != WM_APP) return DefWindowProcW(w, msg, wp, lp);
         auto* t = reinterpret_cast<Tap*>(lp);
-        for (InstanceHandle h : t->targets.items) if (h) t->Apply(h);
+        for (const Part& p : t->parts) if (p.handle && !p.above) t->Apply(p.handle);
         return 0;
     }
     HANDLE ReadOwner() {                  // updates hide; returns the resident's process, or nullptr
@@ -132,24 +133,34 @@ public:
     }
 
     STDMETHODIMP OnVisualTreeChange(ParentChildRelation rel, VisualElement el, VisualMutationType change) override {
-        const bool isBar = change == Add && Same(el.Type, BAR_TYPE);
-        if (isBar && !barThread) {
+        if (!barThread)
+            if (const HWND w = FindWindowW(BAR_WINDOW, nullptr)) barThread = GetWindowThreadProcessId(w, nullptr);
+        if (GetCurrentThreadId() != barThread) return S_OK;   // Explorer has more XAML threads
+        if (!msgWnd) {
             msgWnd = CreateWindowExW(0, L"Static", nullptr, 0, 0, 0, 0, 0, HWND_MESSAGE, nullptr, nullptr, nullptr);
             if (!msgWnd) return S_OK;     // no way to undo the change: better not to make it
             SetWindowLongPtrW(msgWnd, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(OnMessage));
-            barThread = GetCurrentThreadId();
         }
-        if (GetCurrentThreadId() != barThread) return S_OK;   // Explorer has more XAML threads
         if (change != Add) {
-            parents.Replace(el.Handle, 0);
-            targets.Replace(el.Handle, 0);
-        } else if (isBar) parents.Replace(0, el.Handle);
-        else if (parents.Has(rel.Parent)) {
-            if (Same(el.Name, L"BackgroundFill") || Same(el.Name, L"BackgroundStroke")) {
-                targets.Replace(0, el.Handle);
-                if (hide) Apply(el.Handle);
-            } else parents.Replace(0, el.Handle);
+            for (InstanceHandle& i : inside) if (i == el.Handle) i = 0;
+            for (Part& p : parts) if (p.handle == el.Handle) p = {};
+            return S_OK;
         }
+        // What already exists is reported from the taskbar down; a taskbar created later, from its leaves up.
+        const bool in = Same(el.Type, BAR_TYPE) || IsInside(rel.Parent);
+        for (Part& p : parts) if (p.handle && p.above == el.Handle) {
+            if (in) { p.above = 0; if (hide) Apply(p.handle); }
+            else if (rel.Parent) p.above = rel.Parent;
+            else p = {};                  // reached the root: not in a taskbar
+        }
+        if (Same(el.Name, L"BackgroundFill") || Same(el.Name, L"BackgroundStroke")) {
+            if (!in && !rel.Parent) return S_OK;
+            for (Part& p : parts) if (!p.handle) {
+                p = {el.Handle, in ? 0 : rel.Parent};
+                if (in && hide) Apply(p.handle);
+                break;
+            }
+        } else if (in) for (InstanceHandle& i : inside) if (!i) { i = el.Handle; break; }
         return S_OK;
     }
     STDMETHODIMP OnElementStateChanged(InstanceHandle, VisualElementState, LPCWSTR) override { return S_OK; }

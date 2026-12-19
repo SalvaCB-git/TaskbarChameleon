@@ -7,7 +7,7 @@ set OUT=bin\test
 if not exist %OUT% mkdir %OUT%
 g++ -std=c++17 -Os -shared -static -Wall -Wno-unknown-pragmas -fno-exceptions -fno-rtti -fno-threadsafe-statics ^
  -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -DNTDDI_VERSION=0x0A000008 ^
- -DAPP=L\"TaskbarChameleonTest\" -DBAR_TYPE=L\"Windows.UI.Xaml.Controls.UserControl\" ^
+ -DAPP=L\"TaskbarChameleonTest\" -DBAR_TYPE=L\"Windows.UI.Xaml.Controls.UserControl\" -DBAR_WINDOW=L\"TaskbarChameleonTestBar\" ^
  src\tap.cpp -o %OUT%\tap.dll -lole32 -loleaut32 -luuid || exit /b 1
 set NET=%WINDIR%\Microsoft.NET\Framework64\v4.0.30319
 set META=%WINDIR%\System32\WinMetadata
