@@ -7,6 +7,8 @@
 Una barra de tareas transparente para Windows 11 cuyos iconos se leen siempre: se ponen **negros** sobre un fondo claro y
 **blancos** sobre uno oscuro, sin que hagas nada.
 
+<p align="center"><img src="docs/demo.gif" width="640" alt="Los iconos de la barra se ponen negros sobre ventanas claras y blancos sobre oscuras"></p>
+
 Es un programa nativo diminuto (C++ y Win32, sin dependencias) pensado para olvidarse de él: duerme hasta que algo cambia
 en la pantalla y, con la barra oculta, no hace absolutamente nada.
 

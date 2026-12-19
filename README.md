@@ -7,6 +7,8 @@
 A transparent Windows 11 taskbar whose icons are always readable: they turn **black** over a light background and
 **white** over a dark one, by themselves.
 
+<p align="center"><img src="docs/demo.gif" width="640" alt="The taskbar icons turn black over light windows and white over dark ones"></p>
+
 It is a tiny native program (C++ and Win32, no dependencies) built to be forgotten: it sleeps until something changes on
 the screen, and with the taskbar hidden it does nothing at all.
 
