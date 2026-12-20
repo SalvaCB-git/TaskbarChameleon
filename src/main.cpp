@@ -17,7 +17,10 @@ constexpr wchar_t kOrigVal[]  = L"OriginalSystemUsesLightTheme";   // present on
 enum : UINT_PTR { TM_SETTLE = 1, TM_CONFIRM, TM_WATCH, TM_RESCAN };
 enum : UINT { WM_TRAYICON = WM_APP + 1 };
 
-struct Bar { HWND hwnd; bool shown; };
+struct Bar {
+    HWND hwnd; bool shown;
+    RECT active = {-1, 0, 0, 0};          // what TrimBars applied: start of the icons, start of the tray, width, height
+};
 
 static HWND   g_wnd;
 static Bar    g_bars[8];                  // [0] is always the primary one
@@ -71,6 +74,18 @@ static void OpenSettings() {
 }
 
 // ---------------------------------------------------------------- Taskbar style
+static int MonitorBottom(const RECT& r) { // of the monitor that holds a taskbar, folded or not
+    MONITORINFO mi = {}; mi.cbSize = sizeof mi;
+    GetMonitorInfoW(MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONEAREST), &mi);
+    return mi.rcMonitor.bottom;
+}
+static RECT TrayArea(HWND bar, const RECT& r) {              // clock and notification icons
+    RECT t = r;
+    if (const HWND tray = FindWindowExW(bar, nullptr, L"TrayNotifyWnd", nullptr)) GetWindowRect(tray, &t);
+    else t.left = r.right - MulDiv(240, GetDpiForWindow(bar), 96);   // room for a long date format
+    return t;
+}
+
 static bool Styled() { return g_set.style != STYLE_UNTOUCHED && !g_set.paused && !g_restored; }
 
 static void SetAccent(HWND bar) {
@@ -152,12 +167,57 @@ static int RunInjector() {
     return hr;
 }
 
+// ---------------------------------------------------------------- Active area
+static int IconsHalf(HWND bar) {           // from the center of the taskbar to the start of its icons, at 96 dpi; 0 if not known
+    RECT r, s;
+    const HWND start = FindWindowExW(bar, nullptr, L"Start", nullptr);
+    if (!start || !GetWindowRect(start, &s) || !GetWindowRect(bar, &r) || s.left <= r.left) return 0;
+    return MulDiv((r.left + r.right) / 2 - s.left, 96, GetDpiForWindow(bar)) + 1;
+}
+static bool SameIcons() {                  // every taskbar shows the same buttons, without labels: the defaults of Windows
+    DWORD changed = 0;
+    for (const wchar_t* val : {L"MMTaskbarMode", L"TaskbarGlomLevel", L"MMTaskbarGlomLevel"})
+        changed |= RegRead(L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced", val, 0);
+    return !changed;
+}
+// A window region: outside it, clicks reach the window behind. Only while fully unfolded: the whole edge must unfold
+// the taskbar, and Explorer sets regions of its own while it slides next to another monitor, and removes ours.
+static void TrimBars() {
+    for (int i = 0; i < g_barCount; i++) {
+        Bar& b = g_bars[i];
+        RECT r, want = {};                // empty: the whole taskbar
+        GetWindowRect(b.hwnd, &r);
+        if (g_set.trim && r.bottom <= MonitorBottom(r) && !g_set.paused && !g_restored) {
+            int half = IconsHalf(b.hwnd);
+            // Explorer often says that the icons of a secondary taskbar start at 0.
+            if (!half && SameIcons()) half = IconsHalf(g_bars[0].hwnd);
+            const int dpi = GetDpiForWindow(b.hwnd), w = r.right - r.left, m = MulDiv(g_set.margin, dpi, 96),
+                      left = half ? w / 2 - MulDiv(half, dpi, 96) - m : 0;
+            // shortcut: the windows of Explorer give a wrong end for the icons, so it is mirrored from their start:
+            // only right when they are centered. Left-aligned icons keep the whole taskbar until the DLL measures them.
+            if (left > 0 && left < w / 2) want = {left, TrayArea(b.hwnd, r).left - r.left - m, w, r.bottom - r.top};
+        }
+        if (EqualRect(&want, &b.active) || IsHungAppWindow(b.hwnd)) continue;    // SetWindowRgn waits for its thread
+        b.active = want;
+        HRGN rgn = nullptr;
+        if (!want.left) {
+            RECT box;                     // only ours starts after the left end: leave the one of Explorer alone
+            if (GetWindowRgnBox(b.hwnd, &box) == ERROR || box.left <= 0) continue;
+        } else {
+            rgn = CreateRectRgn(want.left, 0, want.right - want.left, want.bottom);
+            const HRGN tray = CreateRectRgn(want.top, 0, want.right, want.bottom);
+            CombineRgn(rgn, rgn, tray, RGN_OR);
+            DeleteObject(tray);
+        }
+        SetWindowRgn(b.hwnd, rgn, TRUE);  // Windows owns the region from here on
+        Log("active area %d: %ld-%ld and from %ld", i, want.left, want.right - want.left, want.top);
+    }
+}
+
 // ---------------------------------------------------------------- Taskbars
 static bool IsShown(HWND bar) {           // false while auto-hide keeps it folded
     RECT r; GetWindowRect(bar, &r);
-    MONITORINFO mi = {}; mi.cbSize = sizeof mi;
-    GetMonitorInfoW(MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONEAREST), &mi);
-    return r.top < mi.rcMonitor.bottom - 4 && IsWindowVisible(bar);
+    return r.top < MonitorBottom(r) - 4 && IsWindowVisible(bar);
 }
 static Bar* FindBar(HWND h) {
     for (int i = 0; i < g_barCount; i++) if (g_bars[i].hwnd == h) return &g_bars[i];
@@ -187,7 +247,7 @@ static void AttachBars() {
     for (auto& h : g_trayHooks) if (h) { UnhookWinEvent(h); h = nullptr; }
     g_barCount = 0;
     if (HWND h = FindWindowW(L"Shell_TrayWnd", nullptr)) {
-        g_bars[g_barCount++] = {h, IsShown(h)};
+        g_bars[g_barCount++] = Bar{h, IsShown(h)};
         DWORD pid, tid = GetWindowThreadProcessId(h, &pid);
         const DWORD ev[] = {EVENT_OBJECT_SHOW, EVENT_OBJECT_LOCATIONCHANGE};
         for (int i = 0; i < 2; i++)       // only the taskbar's thread: no noise from the mouse or other apps
@@ -195,9 +255,10 @@ static void AttachBars() {
     }
     for (HWND h = nullptr; g_barCount && g_barCount < 8 &&
          (h = FindWindowExW(nullptr, h, L"Shell_SecondaryTrayWnd", nullptr));)
-        g_bars[g_barCount++] = {h, IsShown(h)};
+        g_bars[g_barCount++] = Bar{h, IsShown(h)};
     PickActive();
     ApplyStyle();
+    TrimBars();
     UpdateWatch();
     Log("taskbars=%d shown=%d", g_barCount, g_barCount && g_bars[0].shown);
 }
@@ -209,13 +270,8 @@ static void AttachBars() {
 static int SampleLuma() {
     if (!g_active || !IsWindow(g_active)) return -1;
     RECT r; GetWindowRect(g_active, &r);
-    MONITORINFO mi = {}; mi.cbSize = sizeof mi;
-    GetMonitorInfoW(MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONEAREST), &mi);
-    int h = r.bottom - r.top, y = mi.rcMonitor.bottom - h;
-    RECT t;
-    HWND tray = FindWindowExW(g_active, nullptr, L"TrayNotifyWnd", nullptr);
-    if (tray) GetWindowRect(tray, &t);
-    else { t = r; t.left = r.right - MulDiv(160, GetDpiForWindow(g_active), 96); }
+    int h = r.bottom - r.top, y = MonitorBottom(r) - h;
+    const RECT t = TrayArea(g_active, r);
     const int w = t.right - t.left;
     if (w <= 0 || w > 2000 || h < 8 || h > 400) return -1;
     if (!Styled() || !TapLoaded()) { h = 4; y -= h; }
@@ -358,6 +414,7 @@ static void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD ev, HWND hwnd, LONG obj, LO
     if (obj != OBJID_WINDOW || child != CHILDID_SELF) return;
 
     if (Bar* b = FindBar(hwnd)) {
+        if (g_set.trim) TrimBars();
         const bool shown = IsShown(hwnd);
         if (shown == b->shown) return;
         b->shown = shown;
@@ -372,6 +429,7 @@ static void CALLBACK OnWinEvent(HWINEVENTHOOK, DWORD ev, HWND hwnd, LONG obj, LO
         if (GetClassNameW(hwnd, cls, 32) && !lstrcmpW(cls, L"Shell_SecondaryTrayWnd"))
             SetTimer(g_wnd, TM_RESCAN, 1000, nullptr);
     } else if (hwnd == g_fg) Schedule();
+    else if (g_set.trim && FindBar(GetAncestor(hwnd, GA_PARENT))) TrimBars();     // an app opened or closed: the icons moved
 }
 
 // ---------------------------------------------------------------- Menu of the notification icon
@@ -404,6 +462,7 @@ static void Reload() {                    // the settings window or the menu wro
     else if (g_set.broadcast && !old.broadcast) ApplyTheme(g_theme);      // other apps catch up
     else ApplyStyle();
     if (Styled() != styled) SyncTap();
+    TrimBars();
     if (g_set.tray != old.tray) TrayIcon(g_set.tray ? NIM_ADD : NIM_DELETE);
     UpdateWatch();
     Schedule();
@@ -414,6 +473,7 @@ static void Restore(bool sessionEnding) {
     if (sessionEnding) RegWrite(kThemeKey, kThemeVal, g_original);   // Explorer is closing: the registry is enough
     else if (g_theme != g_original) ApplyTheme(g_original);          // the DLL undoes its part by itself
     else ApplyStyle();
+    if (!sessionEnding) TrimBars();
     RegDeleteKeyValueW(HKEY_CURRENT_USER, kAppKey, kOrigVal);
     Log("restored SystemUsesLightTheme=%lu", g_original);
 }

@@ -50,6 +50,7 @@ Click the icon in the notification area. If you have hidden it, open TaskbarCham
 | Adapt the icons of other apps too | Tells every app about the change, so that those that follow the Windows theme (OneDrive, for example) adapt theirs |
 | Pause | Gives Windows its original taskbar and theme until you resume |
 | Taskbar style | Transparent, a color tint with the opacity you choose, or leave it as it is |
+| Keep active only the area around the icons | The rest of the taskbar is not drawn, and clicks there reach the window behind it. An auto-hidden taskbar still unfolds from any point of the edge. It follows the icons as programs open and close, with the margin you choose. Off by default |
 | Icon color | Background brightness at which icons turn black, and at which they go back to white. In between nothing changes, so they do not flicker |
 | Wait before changing | How long the screen must be still before it is checked |
 | Rules for the active app | Always white, always black or no changes while a given program is active |
@@ -94,6 +95,10 @@ If the app dies and you no longer have it, the original theme can be set in *Set
 - A video that changes brightness while you touch nothing does not trigger a check.
 - If you pick in Windows Settings the same theme the app has just applied, it cannot notice, and on closing it goes back
   to the previous one.
+- The active area needs centered icons, the Windows 11 default; with left-aligned ones the whole taskbar stays active. It
+  leaves out the Widgets button and the right click on the empty part of the taskbar. With several monitors and button
+  labels, or different buttons on each taskbar, a secondary one may stay whole.
+- If the app dies while the taskbar is trimmed and the style is *Leave as it is*, open it again to get the whole taskbar back.
 - With a taskbar that is always visible, it keeps checking the screen during full-screen games. Pause it, or make a rule.
 - A Windows update may rename the taskbar parts that the DLL looks for. The background would come back and, with it, the
   icons would stop adapting: choose *Leave as it is* until there is a new version.

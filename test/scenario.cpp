@@ -159,8 +159,54 @@ static void Rules(const wchar_t* app) {
     Command(IDC_RULES, LBN_SELCHANGE); Command(IDC_REMOVE); Until(White, "rule removed: follows the background");
     Check(RegRead(kRulesKey, app, 9) == 9, "nothing left in the registry");
 }
+static bool Active(HWND bar, int x) {     // x from the left end of the taskbar
+    const HRGN rgn = CreateRectRgn(0, 0, 0, 0);
+    const bool in = GetWindowRgn(bar, rgn) == ERROR || PtInRegion(rgn, x, 0);   // folded, only its first rows are in the region of Explorer
+    DeleteObject(rgn);
+    return in;
+}
+static void ActiveArea() {
+    puts("active area");
+    const int y = g_bottom - (g_rc.bottom - g_rc.top) / 2;
+    const auto behind = [&](int x) { return GetAncestor(WindowFromPoint({g_rc.left + x, y}), GA_ROOT) == g_strip; };
+    Strip(255, 255, 255);
+    Tick(IDC_TRIM, false); Pump(300); Check(!behind(100), "off: the empty end takes the click");
+    Slide(IDC_MARGIN, 0); Tick(IDC_TRIM, true); Pump(300); Strip(255, 255, 255);
+    Check(behind(100), "on: the click reaches the window behind");
+    Check(!behind(g_rc.right - g_rc.left - 60), "on: the clock still takes it");
+    STARTUPINFOW si = {}; si.cb = sizeof si; si.dwFlags = STARTF_USESHOWWINDOW; si.wShowWindow = SW_SHOWNOACTIVATE;
+    PROCESS_INFORMATION pi = {};
+    wchar_t cmd[] = L"charmap.exe";
+    for (int step = 0; step < 3; step++) {                   // the icons move when an app opens and when it closes
+        if (step == 1) CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+        if (step == 2) TerminateProcess(pi.hProcess, 0);
+        Pump(2500);
+        for (const wchar_t* cls : {L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd"}) {
+            const HWND bar = FindWindowW(cls, nullptr), start = bar ? FindWindowExW(bar, nullptr, L"Start", nullptr) : nullptr;
+            if (!start) continue;
+            RECT r, t;
+            GetWindowRect(bar, &r); GetWindowRect(start, &t);
+            const int w = r.right - r.left, x = t.left - r.left;
+            printf("  %ls, icons from %d to %d of %d\n", cls, x, w - x, w);
+            if (x <= 0) { puts("  (Explorer does not know where its icons are)"); continue; }
+            MONITORINFO mi = {}; mi.cbSize = sizeof mi;
+            GetMonitorInfoW(MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONEAREST), &mi);
+            if (r.top >= mi.rcMonitor.bottom - 4) { Check(Active(bar, 5), "folded: the whole edge unfolds it"); continue; }
+            Check(Active(bar, x + 1) && Active(bar, w / 2) && Active(bar, w - x - 2) && Active(bar, w - 5), "every icon and the clock are inside");
+            Check(!Active(bar, x - 2) && !Active(bar, w - x + 2), "and nothing else next to them");
+        }
+    }
+    CloseHandle(pi.hThread); CloseHandle(pi.hProcess);
+    RECT t; GetWindowRect(FindWindowExW(g_bar, nullptr, L"Start", nullptr), &t);
+    const int m = MulDiv(100, GetDpiForWindow(g_bar), 96), x = t.left - g_rc.left;
+    Slide(IDC_MARGIN, 100); Pump(300); Check(Active(g_bar, x - m + 1) && !Active(g_bar, x - m - 2), "side margin");
+    Tick(IDC_PAUSED, true); Pump(300); Check(Active(g_bar, 5), "paused: the whole taskbar");
+    Tick(IDC_PAUSED, false); Pump(300); Check(!Active(g_bar, 5), "resumed");
+    Tick(IDC_TRIM, false); Pump(300); Check(Active(g_bar, 5), "off again: the whole taskbar");
+}
 static void Rest(DWORD original) {
     puts("general");
+    Strip(0, 0, 0); Until(White, "starting from white icons"); Pump(500);
     g_notices = 0;
     Strip(255, 255, 255); Until(Black, "with notices to other apps"); Pump(300);
     Check(g_notices > 0, "this window got the notice");
@@ -182,13 +228,17 @@ static void Rest(DWORD original) {
 }
 static void Crash(DWORD original) {
     puts("crash");
+    Tick(IDC_TRIM, true);
     Strip(original ? 0 : 255, original ? 0 : 255, original ? 0 : 255);
     Pump(2500);
+    Check(!Active(g_bar, 5), "trimmed");
     DWORD pid = 0;
     GetWindowThreadProcessId(FindWindowW(APP, nullptr), &pid);
     const HANDLE p = OpenProcess(PROCESS_TERMINATE, FALSE, pid);
     TerminateProcess(p, 1); CloseHandle(p); Pump(1500);
     Check(Saved() == original && Theme() != original, "the original theme is still stored");
+    Check(Active(g_bar, 5), "the DLL gives back the whole taskbar");
+    RegWrite(kAppKey, L"Trim", 0);
     const HANDLE e = Run(L"--exit");
     WaitForSingleObject(e, 8000); CloseHandle(e); Pump(500);
     Check(Saved() == 9 && Theme() == original, "--exit restores it although nothing was running");
@@ -223,6 +273,7 @@ int wmain(int argc, wchar_t** argv) {
     CloseHandle(Run(L"")); Pump(1500);
     g_dlg = FindWindowW(kSettingsClass, nullptr);
     Check(g_dlg, "settings window open");
+    Tick(IDC_TRIM, false);                // the empty end of the taskbar is where the colours are read
     // Rules need a known active app: this one. The Alt key is what makes Windows accept the change.
     const HWND front = CreateWindowExW(WS_EX_TOOLWINDOW, L"Static", L"", WS_POPUP | WS_VISIBLE, 0, 0, 1, 1, nullptr, nullptr, nullptr, nullptr);
     INPUT alt[2] = {};
@@ -232,7 +283,7 @@ int wmain(int argc, wchar_t** argv) {
     wchar_t app[MAX_PATH];
     ExeName(front, app);
 
-    Colours(); Sensitivity(); Styles(); Rules(app); Rest(original); Crash(original);
+    Colours(); Sensitivity(); Styles(); Rules(app); ActiveArea(); Rest(original); Crash(original);
 
     if ((g_dlg = FindWindowW(kSettingsClass, nullptr))) SendMessageW(g_dlg, WM_CLOSE, 0, 0);
     const HANDLE e = Run(L"--exit");

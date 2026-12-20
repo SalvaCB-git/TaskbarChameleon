@@ -51,6 +51,7 @@ momento.
 | Adaptar también los iconos de otras aplicaciones | Avisa del cambio a todas las aplicaciones, para que las que siguen el tema de Windows (OneDrive, por ejemplo) adapten el suyo |
 | Pausar | Devuelve a Windows su barra y su tema originales hasta que lo quites |
 | Estilo de la barra | Transparente, un tinte de color con la opacidad que elijas, o sin tocar |
+| Limitar la zona activa a los iconos | El resto de la barra no se ve, y ahí los clics llegan a la ventana de debajo. Si se oculta sola, sigue saliendo desde cualquier punto del borde. Sigue a los iconos al abrir y cerrar programas, con el margen que elijas. Viene desactivado |
 | Color de los iconos | Claridad del fondo a partir de la que pasan a negro, y aquella por debajo de la que vuelven a blanco. Entre las dos no cambia nada, para que no parpadeen |
 | Espera antes de cambiar | Cuánto tiempo debe estar quieta la pantalla antes de mirarla |
 | Reglas según la aplicación activa | Siempre blancos, siempre negros o sin cambios mientras un programa concreto está activo |
@@ -96,6 +97,10 @@ Si la aplicación muere y ya no la tienes, el tema original se elige en *Configu
 - Un vídeo que cambia de brillo sin que toques nada no provoca una comprobación.
 - Si eliges en la Configuración de Windows el mismo tema que la aplicación acaba de poner, no puede notarlo, y al cerrarse
   vuelve al anterior.
+- La zona activa necesita los iconos centrados, como vienen en Windows 11; con los iconos a la izquierda, la barra entera
+  sigue activa. Deja fuera el botón de Widgets y el clic derecho en la parte vacía de la barra. Con varios
+  monitores y botones con etiqueta, o distintos en cada barra, una secundaria puede quedarse entera.
+- Si la aplicación muere con la barra recortada y el estilo *Sin tocar*, ábrela otra vez para recuperar la barra entera.
 - Con la barra siempre visible, sigue mirando la pantalla durante los juegos a pantalla completa. Páusala o crea una regla.
 - Una actualización de Windows puede cambiar el nombre de las piezas de la barra que busca la DLL. Volvería el fondo y los
   iconos dejarían de adaptarse: elige *Sin tocar* hasta que haya una versión nueva.

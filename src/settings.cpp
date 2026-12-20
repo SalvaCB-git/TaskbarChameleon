@@ -58,7 +58,7 @@ static void SetAutostart(bool on) {
 static void ShowSlider(int id, DWORD v) {
     wchar_t text[16];
     const bool luma = id == IDC_BLACKAT || id == IDC_WHITEAT;
-    wsprintfW(text, id == IDC_DELAY ? L"%d ms" : L"%d %%", luma ? (v * 100 + 127) / 255 : v);
+    wsprintfW(text, id == IDC_DELAY ? L"%d ms" : id == IDC_MARGIN ? L"%d px" : L"%d %%", luma ? (v * 100 + 127) / 255 : v);
     SendDlgItemMessageW(g_dlg, id, TBM_SETPOS, TRUE, v);
     SetDlgItemTextW(g_dlg, id + IDC_VALUES, text);
 }
@@ -68,6 +68,8 @@ static void ShowAll() {
     CheckDlgButton(g_dlg, IDC_TRAY, g_set.tray);
     CheckDlgButton(g_dlg, IDC_BROADCAST, g_set.broadcast);
     CheckDlgButton(g_dlg, IDC_PAUSED, g_set.paused);
+    CheckDlgButton(g_dlg, IDC_TRIM, g_set.trim);
+    EnableWindow(Item(IDC_MARGIN), g_set.trim);
     SendDlgItemMessageW(g_dlg, IDC_STYLE, CB_SETCURSEL, g_set.style, 0);
     for (int id : {IDC_COLOR, IDC_OPACITY}) EnableWindow(Item(id), g_set.style == STYLE_TINT);
     if (g_swatch) DeleteObject(g_swatch);
@@ -77,6 +79,7 @@ static void ShowAll() {
     ShowSlider(IDC_BLACKAT, g_set.blackAt);
     ShowSlider(IDC_WHITEAT, g_set.whiteAt);
     ShowSlider(IDC_DELAY, g_set.delay);
+    ShowSlider(IDC_MARGIN, g_set.margin);
 }
 
 // ---------------------------------------------------------------- App rules
@@ -220,6 +223,7 @@ static void OnSlider(int id) {
     const DWORD v = static_cast<DWORD>(SendDlgItemMessageW(g_dlg, id, TBM_GETPOS, 0, 0));
     if (id == IDC_OPACITY) Save(L"Opacity", v);
     else if (id == IDC_DELAY) Save(L"DelayMs", v);
+    else if (id == IDC_MARGIN) Save(L"TrimMargin", v);
     else if (id == IDC_BLACKAT) {         // each threshold pushes the other one to keep the gap
         if (g_set.whiteAt + 10 > v) RegWrite(kAppKey, L"WhiteAt", v - 10);
         Save(L"BlackAt", v);
@@ -232,7 +236,7 @@ static void OnSlider(int id) {
 static void OnInit() {
     Fonts();
     const struct { int id, lo, hi; } sliders[] = {{IDC_OPACITY, 0, 100}, {IDC_BLACKAT, 10, 250},
-                                                  {IDC_WHITEAT, 0, 240}, {IDC_DELAY, 100, 1000}};
+                                                  {IDC_WHITEAT, 0, 240}, {IDC_DELAY, 100, 1000}, {IDC_MARGIN, 0, 300}};
     for (auto& s : sliders) {
         SendDlgItemMessageW(g_dlg, s.id, TBM_SETRANGEMIN, FALSE, s.lo);
         SendDlgItemMessageW(g_dlg, s.id, TBM_SETRANGEMAX, TRUE, s.hi);
@@ -262,6 +266,7 @@ static void OnCommand(int id, int code) {
     case IDC_TRAY:      Save(L"TrayIcon", IsDlgButtonChecked(g_dlg, id)); break;
     case IDC_BROADCAST: Save(L"Broadcast", IsDlgButtonChecked(g_dlg, id)); break;
     case IDC_PAUSED:    Save(L"Paused", IsDlgButtonChecked(g_dlg, id)); break;
+    case IDC_TRIM:      Save(L"Trim", IsDlgButtonChecked(g_dlg, id)); ShowAll(); break;
     case IDC_COLOR:     PickColor(); break;
     case IDC_STYLE:
         if (code != CBN_SELCHANGE) break;
@@ -297,7 +302,7 @@ static INT_PTR CALLBACK DlgProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         return TRUE;
     case WM_NOTIFY: {
         const auto* nm = reinterpret_cast<const NMHDR*>(lp);
-        if (!g_dark || nm->code != NM_CUSTOMDRAW || nm->idFrom < IDC_AUTOSTART || nm->idFrom > IDC_PAUSED) return FALSE;
+        if (!g_dark || nm->code != NM_CUSTOMDRAW || nm->idFrom < IDC_AUTOSTART || nm->idFrom > IDC_TRIM) return FALSE;
         const auto* cd = reinterpret_cast<const NMCUSTOMDRAW*>(lp);
         SetWindowLongPtrW(h, DWLP_MSGRESULT, cd->dwDrawStage == CDDS_PREPAINT ? DrawCheck(cd) : CDRF_DODEFAULT);
         return TRUE;

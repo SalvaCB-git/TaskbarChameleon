@@ -7,6 +7,7 @@
 #include <ocidl.h>
 #include <oleauto.h>
 #include <xamlom.h>
+#include <initializer_list>
 
 #ifndef BAR_TYPE                          // test/tap.cs cannot create the real ones
 #define BAR_TYPE L"Taskbar.TaskbarBackground"
@@ -75,6 +76,15 @@ class Tap final : public IObjectWithSite, public IVisualTreeServiceCallback2 {
         InterlockedExchange(&hide, owner && GetWindowLongPtrW(w, GWLP_USERDATA) == 1);
         return owner;
     }
+    static void WholeBars() {             // a resident that died cannot give back the taskbar that it trimmed
+        for (const wchar_t* cls : {BAR_WINDOW, L"Shell_SecondaryTrayWnd"})
+            for (HWND w = nullptr; (w = FindWindowExW(nullptr, w, cls, nullptr));) {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(w, &pid);
+                RECT box;                 // only ours starts after the left end: Explorer has regions of its own
+                if (pid == GetCurrentProcessId() && GetWindowRgnBox(w, &box) != ERROR && box.left > 0) SetWindowRgn(w, nullptr, TRUE);
+            }
+    }
     void Work() {
         CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         CreateMutexW(nullptr, FALSE, kTapMutex);             // lives as long as Explorer: says we are already in
@@ -86,7 +96,7 @@ class Tap final : public IObjectWithSite, public IVisualTreeServiceCallback2 {
         for (;;) {                        // the resident changed its mind or died
             WaitForMultipleObjects(wait[1] ? 2 : 1, wait, FALSE, INFINITE);
             if (wait[1]) CloseHandle(wait[1]);
-            wait[1] = ReadOwner();
+            if (!(wait[1] = ReadOwner())) WholeBars();
             if (msgWnd) PostMessageW(msgWnd, WM_APP, 0, reinterpret_cast<LPARAM>(this));
         }
     }

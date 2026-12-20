@@ -16,6 +16,9 @@ class Program {
     [DllImport("user32", CharSet = CharSet.Unicode)] static extern IntPtr CreateWindowExW(int ex, string c, string n, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
     [DllImport("user32")] static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int hh, uint f);
     [DllImport("user32")] static extern IntPtr SetWindowLongPtrW(IntPtr h, int i, IntPtr v);
+    [DllImport("user32")] static extern int SetWindowRgn(IntPtr h, IntPtr r, bool redraw);
+    [DllImport("user32")] static extern int GetWindowRgn(IntPtr h, IntPtr r);
+    [DllImport("gdi32")] static extern IntPtr CreateRectRgn(int l, int t, int r, int b);
     [DllImport("user32")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32")] static extern int GetMessageW(out Msg m, IntPtr h, uint a, uint b);
     [DllImport("user32")] static extern bool TranslateMessage(ref Msg m);
@@ -58,6 +61,10 @@ class Program {
         bool ok = seen == want; if (!ok) failures++;
         Console.WriteLine("{0,-42} {1}  {2}", step, seen, ok ? "OK" : "FAILED");
     }
+    static void Check(string step, bool ok) {
+        if (!ok) failures++;
+        Console.WriteLine("{0,-42} {1}", step, ok ? "OK" : "FAILED");
+    }
     static Process Resident(bool hide) {
         var p = Process.Start(new ProcessStartInfo(Process.GetCurrentProcess().MainModule.FileName, "resident") { UseShellExecute = false });
         while (FindWindowW(App, null) == IntPtr.Zero) Thread.Sleep(20);
@@ -85,7 +92,11 @@ class Program {
         Hide(false);              Expect("back to untouched", shown);
         for (int i = 0; i < 21; i++) Hide(i % 2 == 0);
         Expect("21 quick changes", hidden);
+        IntPtr bar = FindWindowW(App + "Bar", null);
+        SetWindowRgn(bar, CreateRectRgn(10, 0, 50, 50), true);
+        Check("taskbar trimmed by the resident", GetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0)) != 0);
         r.Kill();                 Expect("resident killed", shown);
+        Check("and it is whole again", GetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0)) == 0);
         r = Resident(true);       Expect("new resident, same DLL", hidden);
         OnUi(() => both.Children[1] = Bar(2));
                                   Expect("taskbar replaced later", hidden);
@@ -95,7 +106,9 @@ class Program {
                                   Expect("taskbar of a monitor connected later", hidden);
         Inject(dll);              Expect("second injection is ignored", hidden);
         Hide(false);              Expect("the first DLL still obeys", shown);
-        r.Kill();
+        SetWindowRgn(bar, CreateRectRgn(0, 0, 50, 50), true);
+        r.Kill(); Thread.Sleep(500);
+        Check("a region of Explorer is left alone", GetWindowRgn(bar, CreateRectRgn(0, 0, 0, 0)) != 0);
         Console.WriteLine("failures={0}", failures);
         Environment.Exit(failures);
     }

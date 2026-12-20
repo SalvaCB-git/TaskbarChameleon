@@ -36,6 +36,7 @@ struct Settings {
     DWORD style, tint, opacity;           // tint is a COLORREF, opacity a percentage
     DWORD blackAt, whiteAt, delay;        // luminance 0-255 and milliseconds
     DWORD broadcast, tray, paused;
+    DWORD trim, margin;                   // active area only around the icons, plus this at each side (96 dpi pixels)
 
     void Load() {                         // the registry can hold anything: bring every value into range
         const auto get = [](const wchar_t* val, DWORD def, DWORD lo, DWORD hi) {
@@ -51,6 +52,8 @@ struct Settings {
         broadcast = get(L"Broadcast", 1, 0, 1);
         tray      = get(L"TrayIcon", 1, 0, 1);
         paused    = get(L"Paused", 0, 0, 1);
+        trim      = get(L"Trim", 0, 0, 1);
+        margin    = get(L"TrimMargin", 12, 0, 300);
     }
 };
 

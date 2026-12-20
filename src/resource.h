@@ -7,6 +7,7 @@
 #define IDC_TRAY       202
 #define IDC_BROADCAST  203
 #define IDC_PAUSED     204
+#define IDC_TRIM       205
 #define IDC_STYLE      210
 #define IDC_COLOR      211
 #define IDC_SWATCH     212
@@ -14,6 +15,7 @@
 #define IDC_BLACKAT    214
 #define IDC_WHITEAT    215
 #define IDC_DELAY      216
+#define IDC_MARGIN     217
 #define IDC_VALUES     100                // added to a slider's id: the label with its value
 #define IDC_RULES      230
 #define IDC_EXE        231
